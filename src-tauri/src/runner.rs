@@ -1,16 +1,16 @@
+use crate::linux::{self, Linux};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     path::{Component, Path, PathBuf},
     process::Stdio,
     sync::Mutex,
 };
-use tauri::{Manager, State, ipc::Channel};
+use tauri::{State, ipc::Channel};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
-    process::Command,
     sync::mpsc,
 };
 
@@ -30,9 +30,9 @@ pub fn write_project(root: &Path, files: &Files) -> Result<()> {
             || !name
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"._-/".contains(&c))
-            || name
-                .split('/')
-                .any(|p| p.is_empty() || p.starts_with('.') || p == "target")
+            || name.split('/').any(|p| {
+                p.is_empty() || (p.starts_with('.') && p != ".rustfmt.toml") || p == "target"
+            })
             || !Path::new(name)
                 .components()
                 .all(|c| matches!(c, Component::Normal(_)))
@@ -46,75 +46,29 @@ pub fn write_project(root: &Path, files: &Files) -> Result<()> {
     Ok(())
 }
 
-fn tool(name: &str, bin: &str) -> Result<Command> {
-    let mut dirs = vec![];
-    if !bin.is_empty() {
-        dirs.push(PathBuf::from(bin))
-    }
-    if let Some(home) = env::var_os("HOME") {
-        dirs.push(PathBuf::from(home).join(".cargo/bin"))
-    }
-    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from));
-    dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-    let exe = dirs
-        .iter()
-        .map(|d| d.join(name))
-        .find(|p| p.is_file())
-        .ok_or_else(|| {
-            format!("{name} was not found. Choose the Rust bin directory in Settings.")
-        })?;
-    let mut cmd = Command::new(exe);
-    cmd.env("PATH", env::join_paths(dirs).map_err(err)?);
-    Ok(cmd)
+#[tauri::command]
+pub async fn tool_info(vm: State<'_, Linux>) -> Result<String> {
+    vm.ensure().await?;
+    linux::output(linux::ssh("rustc --version")?, vec![]).await
 }
 
 #[tauri::command]
-pub async fn tool_info(bin: String) -> Result<String> {
-    let out = tool("rustc", &bin)?
-        .arg("--version")
-        .output()
-        .await
-        .map_err(err)?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    tool("cargo", &bin)?;
-    Ok(String::from_utf8_lossy(&out.stdout).trim().into())
-}
-
-#[tauri::command]
-pub async fn rust_help(bin: String, code: String) -> Result<String> {
+pub async fn rust_help(vm: State<'_, Linux>, code: String) -> Result<String> {
     if code.len() != 5 || !code.starts_with('E') || !code[1..].bytes().all(|b| b.is_ascii_digit()) {
         return Err("Invalid diagnostic code".into());
     }
-    let out = tool("rustc", &bin)?
-        .args(["--explain", &code])
-        .output()
-        .await
-        .map_err(err)?;
-    Ok(String::from_utf8_lossy(&out.stdout).into())
+    vm.ensure().await?;
+    linux::output(linux::ssh(&format!("rustc --explain {code}"))?, vec![]).await
 }
 
 #[tauri::command]
-pub async fn format_source(bin: String, text: String) -> Result<String> {
-    let mut child = tool("rustfmt", &bin)?
-        .args(["--edition", "2024", "--emit", "stdout"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(err)?;
-    let mut stdin = child.stdin.take().unwrap();
-    tokio::spawn(async move {
-        let _ = stdin.write_all(text.as_bytes()).await;
-    });
-    let result = child.wait_with_output().await.map_err(err)?;
-    if result.status.success() {
-        Ok(String::from_utf8_lossy(&result.stdout).into())
-    } else {
-        Err(String::from_utf8_lossy(&result.stderr).into())
-    }
+pub async fn format_source(vm: State<'_, Linux>, text: String) -> Result<String> {
+    vm.ensure().await?;
+    linux::output(
+        linux::ssh("rustfmt --edition 2024 --emit stdout")?,
+        text.into_bytes(),
+    )
+    .await
 }
 
 pub enum Control {
@@ -195,36 +149,26 @@ async fn read_pipe(
     }
 }
 
-// Give each stage its own process group so Stop also reaches rustc and test children.
-struct Group(i32);
-impl Drop for Group {
-    fn drop(&mut self) {
-        if self.0 > 0 {
-            unsafe {
-                libc::kill(-self.0, libc::SIGKILL);
-            }
-        }
-    }
-}
 async fn stage(
-    mut cmd: Command,
-    dir: &Path,
+    spec: Value,
     cargo: bool,
     rx: &mut mpsc::UnboundedReceiver<Control>,
     publish: Publish<'_>,
 ) -> Result<Option<PathBuf>> {
-    cmd.current_dir(dir)
-        .process_group(0)
-        .kill_on_drop(true)
-        .stdout(Stdio::piped())
+    let mut cmd = linux::python(include_str!("process.py"))?;
+    cmd.stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .stdin(if cargo { Stdio::null() } else { Stdio::piped() });
+        .stdin(Stdio::piped());
     let mut child = cmd.spawn().map_err(err)?;
-    let group = Group(child.id().unwrap_or_default() as i32);
+    let mut input = child.stdin.take().unwrap();
+    input
+        .write_all(format!("{spec}\n").as_bytes())
+        .await
+        .map_err(err)?;
     let (tx, mut stream) = mpsc::channel(24);
     tokio::spawn(read_pipe(child.stdout.take().unwrap(), cargo, tx.clone()));
     tokio::spawn(read_pipe(child.stderr.take().unwrap(), false, tx));
-    let mut input = child.stdin.take();
+
     if !cargo {
         publish(Event::Started)
     }
@@ -237,10 +181,10 @@ async fn stage(
         tokio::select! {
             action=rx.recv()=>match action{
                 None|Some(Control::Stop)=>{failure=Some("Stopped".to_string());break},
-                Some(Control::Input(line))=>if let Some(pipe)=input.as_mut(){
-                    let _=tokio::time::timeout(std::time::Duration::from_secs(1),pipe.write_all(format!("{line}\n").as_bytes())).await;
+                Some(Control::Input(line))=>{
+                    let _=tokio::time::timeout(std::time::Duration::from_secs(1),input.write_all(format!("{}\n",json!(format!("{line}\n"))).as_bytes())).await;
                 },
-                Some(Control::Eof)=>{input.take();}
+                Some(Control::Eof)=>{let _=input.write_all(b"null\n").await;}
             },
             result=child.wait(),if status.is_none()=>{status=Some(result.map_err(err)?);},
             chunk=stream.recv(),if !drained=>{
@@ -274,9 +218,14 @@ async fn stage(
             }
         }
     }
-    drop(group);
+    drop(input);
     if let Some(f) = failure {
-        let _ = child.wait().await;
+        if tokio::time::timeout(std::time::Duration::from_secs(3), child.wait())
+            .await
+            .is_err()
+        {
+            let _ = child.kill().await;
+        }
         return Err(f);
     }
     let status = status.unwrap();
@@ -293,68 +242,144 @@ async fn stage(
     Ok(executable)
 }
 
+// A save must never take ownership of the interactive Run/Stop channel.
+#[derive(Default)]
+pub struct BackgroundCheck(Mutex<Option<(u32, mpsc::UnboundedSender<Control>)>>);
+
+impl BackgroundCheck {
+    pub fn cancel(&self) {
+        if let Some((_, tx)) = self.0.lock().unwrap().take() {
+            let _ = tx.send(Control::Stop);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn cancel_check(check: State<BackgroundCheck>) {
+    check.cancel();
+}
+
+async fn check_saved(
+    file: String,
+    trusted: bool,
+    mut rx: mpsc::UnboundedReceiver<Control>,
+) -> Result<Value> {
+    let context = linux::files(json!({"op":"check_context","path":file})).await?;
+    if context.is_null() {
+        return Ok(Value::Null);
+    }
+    if context["dependencies"] == true && !trusted {
+        return Ok(json!({"root":context["root"],"needsTrust":true,"issues":[]}));
+    }
+    if rx.try_recv().is_ok() {
+        return Err("Stopped".into());
+    }
+    let diagnostics = Mutex::new(Vec::new());
+    let log = Mutex::new(String::new());
+    let result=stage(json!({"cwd":context["cwd"],"ignore_case":false,
+        "argv":["cargo","check","--all-targets","--keep-going","--message-format=json","--color","never"]}),
+        true,&mut rx,&|event|match event{
+            Event::Diagnostic{message}=>{
+                if matches!(message["level"].as_str(),Some("error"|"warning")){
+                    diagnostics.lock().unwrap().push(message);
+                }
+            },
+            Event::Text{text}=>log.lock().unwrap().push_str(&text),
+            Event::Started=>{}
+        }).await;
+    let issues = diagnostics.into_inner().unwrap();
+    let mut failure = None;
+    if let Err(reason) = result {
+        if reason == "Stopped" {
+            return Err(reason);
+        }
+        if !issues.iter().any(|issue| issue["level"] == "error")
+            || !reason.starts_with("Cargo exited")
+        {
+            let text = log.into_inner().unwrap();
+            failure = Some(format!("{reason}\n{}", text.trim()));
+        }
+    }
+    Ok(json!({"root":context["root"],"issues":issues,"failure":failure}))
+}
+
+#[tauri::command]
+pub async fn check_on_save(
+    check: State<'_, BackgroundCheck>,
+    file: String,
+    token: u32,
+    trusted: bool,
+) -> Result<Value> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    if let Some((_, previous)) = check.0.lock().unwrap().replace((token, tx)) {
+        let _ = previous.send(Control::Stop);
+    }
+    let result = check_saved(file, trusted, rx).await;
+    let mut current = check.0.lock().unwrap();
+    if current.as_ref().is_some_and(|(id, _)| *id == token) {
+        current.take();
+    }
+    result
+}
+
 #[derive(serde::Deserialize)]
 pub struct Request {
-    files: Files,
+    file: String,
     operation: String,
     arguments: String,
-    bin: String,
     ignore_case: bool,
 }
 async fn execute(
     req: Request,
-    cache: PathBuf,
     mut rx: mpsc::UnboundedReceiver<Control>,
     publish: Publish<'_>,
 ) -> Result<()> {
-    let temp = tempfile::Builder::new()
-        .prefix("oxide-")
-        .tempdir()
-        .map_err(err)?;
-    let dir = temp.path();
-    write_project(dir, &req.files)?;
     let op = req.operation.as_str();
     if !matches!(op, "run" | "check" | "build" | "test") {
         return Err("Unknown Cargo operation".into());
     }
     let args = shell_words::split(&req.arguments).map_err(err)?;
-    let mut cargo = tool("cargo", &req.bin)?;
-    cargo
-        .args([
-            if op == "run" { "build" } else { op },
-            "--message-format=json",
-            "--color",
-            "never",
-        ])
-        .env("CARGO_TARGET_DIR", cache)
-        .env("CARGO_PROFILE_DEV_DEBUG", "0")
-        .env("CARGO_INCREMENTAL", "0");
+    let dir = linux::files(json!({"op":"project","path":req.file})).await?;
+    let mut cargo = vec![
+        "cargo",
+        if op == "run" { "build" } else { op },
+        "--message-format=json",
+        "--color",
+        "never",
+    ];
     if op == "test" && !args.is_empty() {
-        cargo.arg("--").args(&args);
+        cargo.push("--");
+        cargo.extend(args.iter().map(String::as_str));
     }
-    let binary = stage(cargo, dir, true, &mut rx, publish).await?;
+    let binary = stage(
+        json!({"cwd":dir,"argv":cargo,"ignore_case":false}),
+        true,
+        &mut rx,
+        publish,
+    )
+    .await?;
     if op == "run" {
-        let mut run = Command::new(binary.ok_or("This project has no binary. Try Test or Check.")?);
-        run.args(args);
-        if req.ignore_case {
-            run.env("IGNORE_CASE", "1");
-        }
-        stage(run, dir, false, &mut rx, publish).await?;
+        let binary = binary.ok_or("This project has no binary. Try Test or Check.")?;
+        let mut argv = vec![binary.to_string_lossy().into_owned()];
+        argv.extend(args);
+        stage(
+            json!({"cwd":dir,"argv":argv,"ignore_case":req.ignore_case}),
+            false,
+            &mut rx,
+            publish,
+        )
+        .await?;
     }
     Ok(())
 }
 #[tauri::command]
 pub async fn execute_project(
-    app: tauri::AppHandle,
+    vm: State<'_, Linux>,
     job: State<'_, Job>,
     req: Request,
     events: Channel<Value>,
 ) -> Result<()> {
-    let cache = app
-        .path()
-        .app_cache_dir()
-        .map_err(err)?
-        .join("cargo-target");
+    vm.ensure().await?;
     let (tx, rx) = mpsc::unbounded_channel();
     {
         let mut active = job.0.lock().unwrap();
@@ -363,7 +388,7 @@ pub async fn execute_project(
         }
         *active = Some(tx);
     }
-    let result = execute(req, cache, rx, &|e| {
+    let result = execute(req, rx, &|e| {
         let _ = events.send(json!(e));
     })
     .await;
@@ -373,24 +398,91 @@ pub async fn execute_project(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn example(code: &str, op: &str) -> Request {
-        let files = Files::from([
-            (
-                "Cargo.toml".into(),
-                "[package]\nname=\"oxide_test\"\nversion=\"0.1.0\"\nedition=\"2024\"".into(),
-            ),
-            ("src/main.rs".into(), code.into()),
-        ]);
+pub async fn practice() {
+    async fn example(code: &str, op: &str) -> Request {
+        let file = "practice/src/main.rs";
+        let previous = linux::files(json!({"op":"read","path":file})).await.ok();
+        linux::files(json!({"op":"write","path":file,"text":code,"previous":previous}))
+            .await
+            .unwrap();
         Request {
-            files,
+            file: file.into(),
             operation: op.into(),
             arguments: String::new(),
-            bin: String::new(),
             ignore_case: false,
         }
     }
+    linux::files(json!({"op":"write","path":"practice/Cargo.toml","text":"[package]\nname='oxide_test'\nversion='0.1.0'\nedition='2024'"})).await.unwrap();
+    let (tx, rx) = mpsc::unbounded_channel();
+    let out = Mutex::new(String::new());
+    let publish = |e: Event| {
+        out.lock().unwrap().push_str(&format!("{e:?}"));
+    };
+    let fail = example(
+        "fn main(){let x=5;println!(\"{x}\");x=6;println!(\"{x}\")}",
+        "run",
+    )
+    .await;
+    assert!(execute(fail, rx, &publish).await.is_err());
+    assert!(out.lock().unwrap().contains("E0384"));
+    drop(tx);
+    let (_keep, rx) = mpsc::unbounded_channel();
+    let report = check_saved("practice/src/main.rs".into(), false, rx)
+        .await
+        .unwrap();
+    assert_eq!(report["root"], "practice");
+    assert!(
+        report["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "E0384" && d["span"]["file_name"] == "src/main.rs")
+    );
+    let (tx, rx) = mpsc::unbounded_channel();
+    let game = example(
+            r#"fn main(){let mut s=String::new();std::io::stdin().read_line(&mut s).unwrap();println!("answer={s}");}"#,
+            "run",
+        ).await;
+    execute(game, rx, &|e| {
+        if matches!(e, Event::Started) {
+            tx.send(Control::Input("42".into())).unwrap()
+        }
+        publish(e)
+    })
+    .await
+    .unwrap();
+    assert!(out.lock().unwrap().contains("answer=42"));
+    let (tx, rx) = mpsc::unbounded_channel();
+    let forever = example("fn main(){loop {std::thread::park()}}", "run").await;
+    assert_eq!(
+        execute(forever, rx, &|e| {
+            if matches!(e, Event::Started) {
+                tx.send(Control::Stop).unwrap()
+            }
+        })
+        .await
+        .unwrap_err(),
+        "Stopped"
+    );
+    let (_tx, rx) = mpsc::unbounded_channel();
+    let tests = example(
+        "fn main(){} #[test] fn it_works(){assert_eq!(2+2,4);}",
+        "test",
+    )
+    .await;
+    execute(tests, rx, &publish).await.unwrap();
+    assert!(out.lock().unwrap().contains("1 passed"));
+    let (_keep, rx) = mpsc::unbounded_channel();
+    let clean = check_saved("practice/Cargo.toml".into(), false, rx)
+        .await
+        .unwrap();
+    assert!(clean["failure"].is_null(), "{clean}");
+    assert_eq!(clean["issues"], json!([]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
     #[test]
     fn rejects_escape() {
         let dir = tempfile::tempdir().unwrap();
@@ -400,59 +492,11 @@ mod tests {
             "src/../../other",
             ".cargo/config.toml",
         ] {
-            let mut r = example("", "run");
-            r.files.insert(path.into(), "bad".into());
-            assert!(write_project(dir.path(), &r.files).is_err());
+            let files = Files::from([
+                ("Cargo.toml".into(), String::new()),
+                (path.into(), "bad".into()),
+            ]);
+            assert!(write_project(dir.path(), &files).is_err());
         }
-    }
-    #[tokio::test]
-    async fn practice() {
-        let dir = tempfile::tempdir().unwrap();
-        let cache = dir.path().to_owned();
-        let (tx, rx) = mpsc::unbounded_channel();
-        let out = Mutex::new(String::new());
-        let publish = |e: Event| {
-            out.lock().unwrap().push_str(&format!("{e:?}"));
-        };
-        let fail = example(
-            "fn main(){let x=5;println!(\"{x}\");x=6;println!(\"{x}\")}",
-            "run",
-        );
-        assert!(execute(fail, cache.clone(), rx, &publish).await.is_err());
-        assert!(out.lock().unwrap().contains("E0384"));
-        drop(tx);
-        let (tx, rx) = mpsc::unbounded_channel();
-        let game = example(
-            r#"fn main(){let mut s=String::new();std::io::stdin().read_line(&mut s).unwrap();println!("answer={s}");}"#,
-            "run",
-        );
-        execute(game, cache.clone(), rx, &|e| {
-            if matches!(e, Event::Started) {
-                tx.send(Control::Input("42".into())).unwrap()
-            }
-            publish(e)
-        })
-        .await
-        .unwrap();
-        assert!(out.lock().unwrap().contains("answer=42"));
-        let (tx, rx) = mpsc::unbounded_channel();
-        let forever = example("fn main(){loop {std::thread::park()}}", "run");
-        assert_eq!(
-            execute(forever, cache.clone(), rx, &|e| {
-                if matches!(e, Event::Started) {
-                    tx.send(Control::Stop).unwrap()
-                }
-            })
-            .await
-            .unwrap_err(),
-            "Stopped"
-        );
-        let (_tx, rx) = mpsc::unbounded_channel();
-        let tests = example(
-            "fn main(){} #[test] fn it_works(){assert_eq!(2+2,4);}",
-            "test",
-        );
-        execute(tests, cache, rx, &publish).await.unwrap();
-        assert!(out.lock().unwrap().contains("1 passed"));
     }
 }

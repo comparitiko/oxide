@@ -1,4 +1,6 @@
+mod analyzer;
 mod chat;
+mod linux;
 mod runner;
 use runner::*;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -112,7 +114,12 @@ fn ready() {
     READY.store(true, Ordering::SeqCst)
 }
 #[tauri::command]
-async fn finish_quit(app: tauri::AppHandle, job: State<'_, Job>) -> Result<()> {
+async fn finish_quit(
+    app: tauri::AppHandle,
+    job: State<'_, Job>,
+    vm: State<'_, linux::Linux>,
+) -> Result<()> {
+    vm.shutdown(false).await?;
     QUITTING.store(true, Ordering::SeqCst);
     job.stop();
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -127,6 +134,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Job::default())
+        .manage(BackgroundCheck::default())
+        .manage(linux::Linux::default())
+        .manage(analyzer::Analyzer::default())
         .manage(chat::ChatJob::default())
         .setup(|app| {
             let base = app.path().app_data_dir()?;
@@ -135,6 +145,14 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            analyzer::analyzer_open,
+            analyzer::analyzer_send,
+            analyzer::analyzer_close,
+            linux::linux_open,
+            linux::linux_files,
+            linux::linux_input,
+            linux::linux_resize,
+            linux::linux_stop,
             chat::set_chat_key,
             chat::chat_models,
             chat::chat_index,
@@ -151,6 +169,8 @@ fn main() {
             external,
             control,
             execute_project,
+            check_on_save,
+            cancel_check,
             tool_info,
             rust_help,
             format_source,

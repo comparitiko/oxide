@@ -1,6 +1,7 @@
 import {readFileSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {load} from 'cheerio'
+import {practiceFiles} from '../src/practice.js'
 
 const {pages,projects,license}=JSON.parse(readFileSync('public/book/catalog.json','utf8'))
 assert.match(license,/Permission is hereby granted/i)
@@ -24,6 +25,9 @@ for(const page of pages){
  }
  for(const ex of page.examples){
    const f=projects[ex.key]
+   const blank=practiceFiles({pages,projects},ex.key)
+   assert.equal(blank[ex.file],'',ex.key)
+   assert.ok(Object.entries(blank).every(([name,text])=>!name.endsWith('.rs')||!text))
    assert.ok(f['Cargo.toml']&&f[ex.file])
    assert.ok(ex.line<=f[ex.file].split('\n').length)
    blocks++

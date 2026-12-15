@@ -4,9 +4,9 @@
   "version": "1.1.1",
   "identifier": "dev.oxide.study",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "node scripts/runtime.mjs && pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "node_modules/.bin/vite build",
+    "beforeBuildCommand": "node scripts/runtime.mjs && node_modules/.bin/vite build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -43,7 +43,10 @@
     ],
     "macOS": {
       "minimumSystemVersion": "13.0",
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "files": {
+        "Resources/runtime": "target/oxide-runtime"
+      }
     }
   }
 }

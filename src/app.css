@@ -56,17 +56,9 @@ pre{margin:0;font:14px/1.75 var(--mono);tab-size:4;white-space:pre}
 #desk{background:var(--night);color:#e5e6eb;--sub:var(--silver);--fine:var(--line)}
 #desk button:hover{background:#ffffff10}
 #files{min-height:58px;padding:0 16px 0 21px;border-bottom:1px solid var(--line);gap:5px}
-#files .file{font:13px var(--mono);gap:10px}
 .file svg{color:var(--orange);width:19px;height:19px}
-#files>button{color:var(--silver)}
-#actions{background:var(--orange);border-radius:7px;gap:0;overflow:hidden;margin-left:6px}
-#actions button{height:33px;color:#2d1e16;font-weight:650;border-radius:0;padding:0 12px}
-#actions button:hover{background:#ff9e74}
-#actions #more{border-left:1px solid #99452b60;padding:0 7px}
-#actions svg{width:14px}
 #run svg{fill:currentColor}kbd{font:12px -apple-system,sans-serif;opacity:.72}
 #edit{flex:1;position:relative;overflow:hidden;min-height:0;--code:clamp(13px,1.18vw,18px)}
-#status{color:#969baa;font-size:12px;padding:8px 20px 11px;gap:16px}
 #height{cursor:row-resize}
 #height:after{inset:-4px 0}
 #height:before{height:4px;top:-2px;width:38px;left:calc(50% - 19px);border:0;background:#494c55}
@@ -162,13 +154,6 @@ article .end{margin:2em 0;display:flex;justify-content:space-between;border-top:
 .pop button small{margin-left:auto;font:12px var(--mono);color:#716e67}
 #desk .pop button:hover{background:#85796616}
 #desk{container-type:inline-size}
-#files button.file{min-width:0;padding:7px 3px;color:#edf0f5}
-#files .file span,#status button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#files .file svg:last-child{width:14px;color:var(--silver)}
-#desk #files .lit{color:var(--orange)}
-#status{padding:4px 18px;white-space:nowrap}
-#status button{display:block;font:12px -apple-system,sans-serif;padding:6px 2px;color:var(--silver)}
-#status svg{margin-right:7px;width:14px}
 #edit .cm-editor{height:100%;font-size:var(--code);outline:none}
 #edit .cm-scroller{font-family:var(--mono);line-height:1.8;scrollbar-color:#555963 transparent}
 #edit .cm-content{padding:18px 0 42px;caret-color:#fff}
@@ -314,8 +299,6 @@ header .brand:before{content:"";position:absolute;left:-12px;width:1px;height:20
 .leaf #pages{font-variant-numeric:tabular-nums;gap:8px;min-width:0}
 #pages>span:first-child{overflow:hidden;text-overflow:ellipsis}
 #pages .percent{font-weight:500}
-#shell[data-view=code] #output{padding-left:85px}
-#shell[data-view=code] .stdin{padding-left:85px}
 #desk .hint+.hint{margin-left:8px}
 #shell #toast{z-index:20}
 @container(max-width:560px){
@@ -330,3 +313,97 @@ header .brand:before{content:"";position:absolute;left:-12px;width:1px;height:20
  #reader .leaf .launcher-space{min-width:56px}
  #reader .leaf #pages{font-size:11px;gap:5px}
 }
+.conflict{padding:10px;background:#412e24;color:#ffd2ae}
+.conflict input{background:#24252c}
+
+/* Keep the tools around the page quiet until the reader opens them. */
+#desk{--night:#202124;--line:#39393c;--side:#252629;--silver:#bbb8b4;min-height:0}
+.workbench,.codearea,.filetabs,.filetab,#linux{display:flex;min-width:0;min-height:0}
+.workbench,.codearea,#linux{flex:1}
+.workbench{position:relative}
+.codearea,#linux{flex-direction:column}
+.sidebar{flex:none;background:#1a1b1e;border-right:1px solid var(--line);width:clamp(178px,28cqw,248px);overflow:auto;scrollbar-width:thin;scrollbar-color:#555963 transparent}
+.codearea{container:codearea / inline-size}
+#files{min-height:55px;height:55px;padding:0 12px;background:var(--side);gap:5px}
+#files>button{padding:7px;color:var(--silver);border-radius:8px}
+#files>button[aria-pressed=true]{color:#ffb18a;background:#ff985918}
+#files svg{width:16px;height:16px}
+.filetabs{overflow-x:auto;scrollbar-width:none;gap:4px}
+.filetab{align-items:center;padding:0 3px;border-radius:8px;flex:none;color:#b9bbc2}
+.filetab.current{background:#ffffff0b;color:#f6f1ed}
+.picktab{font-weight:500;font-size:13px;padding:7px;min-width:0}
+.picktab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:145px}
+.picktab svg{color:#ed9b73}
+.closefile{padding:3px;color:var(--silver);margin-right:3px}
+#files .closefile svg{width:13px;height:13px}
+#actions{gap:0;overflow:hidden;margin-left:4px;border-radius:9px;background:#ffa277}
+#actions button{height:31px;color:#31211c;border-radius:0;gap:6px;padding:0 11px;font-size:13px;font-weight:650}
+#actions button:hover{background:#ffbb98}
+#files #actions svg{width:13px;height:13px}
+#actions #more{padding:0 6px;border-left:1px solid #63361b40}
+.crumbs{font-size:12px;color:#aaa9a8;gap:4px;padding:0 18px;height:28px;flex:none}
+.crumbs button{color:inherit;font:inherit;padding:0}
+.crumbs svg{width:12px}
+.crumbs span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#edit{--code:clamp(13px,1.12vw,17px)}
+#edit .cm-content{padding-top:12px}
+#edit .cm-scroller{line-height:1.72}
+#edit .cm-activeLine{background:#ffffff04}
+#edit .cm-activeLineGutter{background:transparent;color:#e3e5e9}
+#edit .cm-lineNumbers .cm-gutterElement{min-width:32px;padding-left:4px}
+#edit .cm-tooltip{border-radius:9px;box-shadow:0 8px 26px #0005;font-size:13px;overflow:auto;max-height:240px;max-width:min(420px,90cqw)}
+#edit .cm-tooltip-autocomplete>ul>li{padding:3px 8px}
+#edit .cm-tooltip-autocomplete>ul>li[aria-selected]{background:#684531;color:white}
+#edit .cm-completionMatchedText{color:#ffbd96;text-decoration:none}
+#edit .cm-completionDetail{color:#b5b4b8;font-size:11px}
+#edit .cm-diagnostic{padding:6px 10px}
+#height:hover:after{background:#ed9b73;inset:-1px 0}
+#terminal{background:#1c1e24;min-height:110px;flex-shrink:0}
+#tabs{padding:0 15px;min-height:41px;gap:16px}
+#tabs button{height:41px;font-size:12px;font-weight:500}
+#tabs button[aria-pressed=true]{color:#ffb58e}
+#tabs button svg{width:15px;height:15px}
+#status{background:var(--night);color:#bfbdba;font-size:12px;gap:14px;border-top:1px solid var(--line);padding:4px 12px;white-space:nowrap;min-height:40px}
+#status button{display:inline-flex;font-size:12px;gap:7px;padding:6px 8px;border-radius:8px}
+#status button[aria-pressed=true]{background:#ff985917;color:#ffb58e}
+#status svg{width:15px;height:15px}
+.dot{width:7px;height:7px;background:#ffd18d;border-radius:50%}
+.dot.live{background:#97c8a7}
+.dot.problem{background:#ff8c73}
+.analysis-note{font-size:13px;color:var(--silver);margin:7px 0}
+.live-issue{display:block;width:100%;padding:10px 0;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font:13px var(--mono)}
+.live-issue span{display:block;color:#ffbf8e;font:12px -apple-system,sans-serif;margin-bottom:5px}
+.live-issue .err{color:#ff9582}
+#shell[data-view=code] #status{padding-left:78px}
+#shell[data-view=code] #launcher{width:34px;height:34px;left:13px;bottom:4px}
+#shell[data-view=code] #launcher svg{width:20px;height:20px}
+@container(max-width:599px){
+ .sidebar{position:absolute;left:0;inset-block:55px 0;z-index:5;width:210px;box-shadow:8px 0 24px #0005}
+}
+@container codearea (max-width:495px){
+ #tabs{gap:10px;padding:0 10px}
+ #tabs small,#tabs .history-tab{display:none}
+ #files{padding:0 8px;gap:2px}
+ #files>button{padding:5px}
+ #actions{margin:0}
+ .picktab span{max-width:102px}
+ #edit{--code:13px}
+}
+@container codearea (max-width:350px){
+ #tabs{gap:8px}
+ #tabs button{font-size:11px}
+ #files>button[title^="Save"],#actions #run span{display:none}
+ .picktab{gap:4px;padding:5px}
+}
+@container(max-width:375px){#status .position{display:none}}
+.file-menu{position:fixed;z-index:30;background:var(--paper);border:1px solid var(--fine);border-radius:10px;padding:5px;box-shadow:0 6px 25px #0004}
+.file-menu button{display:flex;width:100%;justify-content:flex-start;min-width:145px}
+.file-menu .remove{color:var(--rust)}
+.file-menu button:focus-visible{outline:none;background:#d879411c}
+.delete-name{overflow-wrap:anywhere}
+.analysis-title{font-size:13px;margin:6px 0}
+.analysis-title+.analysis-title,.live-issue+.analysis-title,.analysis-note+.analysis-title{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.file-menu kbd{display:inline;margin-left:auto;padding-left:22px}
+.file-menu small{display:block;color:var(--sub);padding:5px 10px 8px;border-bottom:1px solid var(--fine);margin-bottom:4px}
+ul.delete-name{max-height:36vh;overflow:auto;padding:8px 8px 8px 26px;background:#8881;border-radius:8px;font:12px/1.7 var(--mono)}
+.file-menu hr{margin:5px 4px;border:0;border-top:1px solid var(--fine)}

@@ -15,16 +15,16 @@ export type Theme = 'light'|'dark'|'system'
 export type Session = {
  chat:ChatPreferences,
  theme:Theme,
- page:string, key:string, mode:string, size:number, ratio:number, height:number, bin:string,
+ page:string, key:string, mode:string, size:number, ratio:number, height:number,
  scroll:Record<string,{index:number,offset:number,y:number}>,
  notes:Record<string,string>, bookmarks:string[], complete:string[], choices:Record<string,string>,
- visited:Record<string,string>, pinned:boolean
+ visited:Record<string,string>
 }
 export function initial():Session{
- return {chat:chatPreferences(),theme:'light',page:'title-page', key:'scratch', mode:'both',size:20,ratio:51,height:41,bin:'',
- scroll:{},notes:{},bookmarks:[],complete:[],choices:{},visited:{},pinned:false}
+ return {chat:chatPreferences(),theme:'light',page:'title-page', key:'untitled', mode:'both',size:20,ratio:51,height:41,
+ scroll:{},notes:{},bookmarks:[],complete:[],choices:{},visited:{}}
 }
-export const scratch:Files={'Cargo.toml':'[package]\nname = "playground"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n','src/main.rs':'fn main() {\n    println!("Hello, world!");\n}\n'}
+export const scratch:Files={'Untitled-1.rs':''}
 export function fresh(files:Files,file?:string):Draft{
  return {files:{...files},file:file || (files['src/main.rs']?'src/main.rs':Object.keys(files).find(f=>f.endsWith('.rs'))||'Cargo.toml'),positions:{},args:files['poem.txt']?'body poem.txt':'',ignoreCase:false,output:'',issues:[],stale:false,command:'',status:'',hints:[]}
 }

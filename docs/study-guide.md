@@ -2,15 +2,25 @@
 
 [Installation](../README.md#install-on-macos) · [Build from source](../README.md#build-from-source)
 
+## Starting Linux
+
+Oxide starts Debian automatically using the Lima executable and image in the app. A new workspace starts empty. Click **Terminal** to show Bash below the editor. After shutdown, select **Start Debian** to restart Linux. If you type `exit` in Bash, choose **Reconnect terminal**. Closing Oxide shuts down Debian and keeps its disk at `~/.oxide-lima/linux`. **Reset Linux** permanently erases that disk after confirmation. The next boot uses the included image.
+
 ## Reader and editor
 
 - Select the moon or sun in the toolbar to switch reading modes. In **Settings → Appearance**, choose **System** to follow macOS. Oxide remembers your choice.
 
 - Use **Contents** (⌘K) to search by section number, title, or text. Start with **1.2 Hello, World!** to try your first program. **3.1 Variables and Mutability** demonstrates an intentional compiler error.
-- Select **Open in editor** to work on the full files behind a listing. Some short fragments and examples are deliberately incomplete. Rust errors, output, and input are real.
+- Type directly into the empty Rust tab. **⌘S** opens a path prompt the first time you save. Oxide keeps an unnamed draft between sessions. Saved files open in tabs and autosave to Debian.
+- Select **Practice** beside a listing to start with blank exercise files. Supporting Cargo manifests are provided unless the manifest itself is part of the exercise. Previously saved work is kept.
+- Type a variable name and a dot to see method suggestions. Press Tab to accept or Ctrl+Space to request them. Hover over a symbol to see its documentation.
+- Select **Rust analysis** or the issue count at the bottom of the editor. Click a diagnostic to jump to the line. The analyzer runs in Debian even before installing a compiler. After installing Rust, choose **Issues → Restart** to reload the project. Saving a Rust file or Cargo.toml in a Cargo project automatically runs `cargo check` inside Debian. If prompted, review the project before trusting its dependencies.
+- Open **Files** (⌘B) to browse `~/workspace`. Right-click a folder to create an entry. Use ⌘-click or ⇧-click to select a group, then drag it or use the [file shortcuts](../README.md#manage-files-and-folders). Oxide highlights Rust and TOML in the editor.
+- With **Files** focused, use ⌘Z to [recover deleted files](../README.md#recover-deleted-files) or ⇧⌘Z to redo an action. Oxide keeps up to 100 explorer actions across restarts. Resetting Linux erases this history.
 - Use **Run** (⌘↵) or the adjacent menu for **Check**, **Build**, **Test**, **Format**, and arguments. During execution, ⌘↵ stops the process. Enter a line of input at the bottom of the terminal or choose **EOF**.
-- Open the filename (⌘B) for the other files, **Playground**, previous projects, and **Export Cargo project**. Pin a project to continue editing it across sections. Each distinct example has its own draft. Opening another listing explicitly switches to that listing.
-- Use **Attempts** to inspect and restore snapshots. Replacing a draft keeps a copy in history. The reader footer estimates your position using section word counts and scroll position. Select **Mark as read** to record completion. **Contents** tracks completed sections separately.
+- Files up to 2 MiB of UTF-8 text are editable. Use Bash for symbolic links and binary files. The explorer refreshes every few seconds.
+- Use **Terminal** or **Ctrl + backtick** to toggle Bash. Drag the divider to resize it. **⌘J** hides the lower panel. Hiding Bash preserves the shell session and refreshes the active file if there are no pending edits. If the file changed during editing, save your version to a new path or discard your edits and reload. The editor stays on the current file while you read. Selecting a listing opens a project under `~/workspace/practice`.
+- Use **Attempts** to inspect and restore snapshots. Restoring the current file keeps a copy in history. The reader footer estimates your position using section word counts and scroll position. Select **Mark as read** to record completion. **Contents** tracks completed sections separately.
 - Drag either divider or double-click it to reset. Drag the toolbar to move the window. The red, yellow, and green controls are native macOS buttons.
 
 ## Ask Oxide
@@ -26,6 +36,8 @@ The API key is stored in macOS Keychain. Questions, answers and context snapshot
 
 ## Local data and trust
 
-Your reading position, project drafts, run history, notes, bookmarks, chat history and preferences stay on your Mac. The database is at `~/Library/Application Support/dev.oxide.study/oxide.db`. Quit Oxide before manually copying it for backup. Build artifacts live under `~/Library/Caches/dev.oxide.study/cargo-target`. A run gets a temporary working directory with a copy of the project files. Use the editor to add data files you want to keep. Files generated by the program in its temporary directory are discarded. The terminal retains up to 512 KiB per stage.
+Your reading position, project drafts, run history, notes, bookmarks, chat history and preferences stay on your Mac. The database is at `~/Library/Application Support/dev.oxide.study/oxide.db`. Quit Oxide before manually copying it for backup. The editor saves directly to Linux. SQLite also retains draft copies and attempts on the Mac. Resetting Linux deletes the VM disk and installed tools but leaves those study records. The database is not a full backup of the VM.
 
-Rust, Cargo, the Apple command line tools, and rustfmt for formatting must be installed locally. Settings shows the detected compiler and lets you select a bin directory. Reading works offline. Uncached crates and network examples require internet. **Build and run trusted code only.** Cargo build scripts and compiled programs have the permissions of your macOS user.
+Cargo runs in the directory containing the nearest parent `Cargo.toml`. Build artifacts and files created by programs stay on the Linux disk. Output in the Run panel is limited to 512 KiB per stage.
+
+Install Rust, Cargo and Rustfmt in the Debian terminal. Reading works offline. Uncached crates and network examples require internet. **Build and run trusted code only.** Programs can access your other Linux files and the network. The VM has no shared Mac directories. Explicit listing exports use a Mac folder you choose.

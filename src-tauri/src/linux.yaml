@@ -1,0 +1,21 @@
+minimumLimaVersion: 2.0.0
+images:
+- location: __OXIDE_DEBIAN_IMAGE__
+  arch: aarch64
+  digest: sha512:8254d49dc756d25f7b0f4cf867eeef535882603734e8db258670da42e29cc58dc0c0b72792ae4be26a64aa75d9be80c608cba7e5928822f36394ea2b5ae7a050
+vmType: vz
+arch: aarch64
+plain: true
+mounts: []
+cpus: 2
+memory: 2GiB
+disk: 10GiB
+propagateProxyEnv: false
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+user:
+  name: oxide
+  comment: Oxide
+  home: /home/oxide
+  shell: /bin/bash

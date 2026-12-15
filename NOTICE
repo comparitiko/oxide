@@ -13,3 +13,15 @@ Apache-2.0 license texts. These texts are also available in the app.
 Oxide converts the book's Markdown to HTML, removes authoring markers,
 packages images and links listings to editable practice projects.
 The reading interface, hints and chat are independent additions.
+
+macOS builds include Lima 2.3.1 (Copyright The Lima Authors, Apache-2.0)
+and an unmodified Debian 13 ARM64 genericcloud image. See
+Contents/Resources/runtime/licenses in Oxide.app for the Lima license,
+upstream notices, Go dependency licenses and Debian image provenance.
+Debian package license texts are in /usr/share/doc/*/copyright in the VM.
+
+Oxide also bundles the Linux ARM64 rust-analyzer release of 2026-12-14
+(https://github.com/rust-lang/rust-analyzer/releases/tag/2026-12-14)
+and rust-src 1.100.1 (https://static.rust-lang.org/dist/2026-11-27/rust-src-1.100.1.tar.xz).
+See Contents/Resources/runtime/licenses/rust-analyzer-MIT.txt and the license
+files inside Contents/Resources/runtime/rust-src.tar.xz.
