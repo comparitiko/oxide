@@ -1,0 +1,28 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+.upstream-book
+.DS_Store
+*.log
+
+# Local design archive, release staging and build products
+/design/
+/release/
+*.dmg
+*.app/
+*.dSYM/
+
+# Local environment, signing material and study data
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+*.db
+*.db-*
+*.sqlite*

@@ -1,0 +1,41 @@
+{
+  "name": "oxide-study",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "1.1.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "dev:app": "tauri dev",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "book": "node scripts/book.mjs",
+    "build": "vite build",
+    "tauri": "tauri",
+    "app": "tauri build --bundles app"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6",
+    "@codemirror/commands": "^6",
+    "@codemirror/lang-rust": "^6",
+    "@codemirror/language": "^6",
+    "@codemirror/lint": "^6",
+    "@codemirror/search": "^6",
+    "@codemirror/state": "^6",
+    "@codemirror/view": "^6",
+    "@lezer/highlight": "^1",
+    "@tauri-apps/api": "~2.12.5",
+    "lucide-svelte": "^0.545.0",
+    "svelte": "^5"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6",
+    "@tauri-apps/cli": "^2",
+    "cheerio": "^1",
+    "highlight.js": "^11",
+    "markdown-it": "^14",
+    "sanitize-html": "^2",
+    "svelte-check": "^4",
+    "typescript": "^5",
+    "vite": "^7"
+  }
+}
