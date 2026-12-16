@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {copyText} from './copy.js'
  import {tick} from 'svelte'
  import {invoke} from '@tauri-apps/api/core'
  import {MessageCircleMore, ChevronDown, History, SquarePen, Maximize2, Minimize2, Minus, BookOpen, CodeXml, Eye, ArrowRight, ArrowUp, Settings2, X, Square, Copy, Search, Trash2, LoaderCircle, Check, RefreshCw, ArrowLeft} from 'lucide-svelte'
@@ -284,8 +285,9 @@
  {#each item.answer.split(/```/) as block,i}
  {#if i%2}
  {@const code=block.replace(/^[a-z0-9_+-]*[ \t]*\r?\n/i,'').trimEnd()}
- <div class="snippet"><div class="bar">{block.match(/^[a-z0-9_+-]+(?=\s*\n)/i)?.[0]||'Code'}<div class="grow"></div>
- <button title="Copy code" on:click={()=>copy(code)}><Copy/></button><button class="try" disabled={blocked} on:click={()=>tryCode(code)}>Try in editor<ArrowRight/></button></div><pre>{code}</pre></div>
+ {@const language=block.match(/^[a-z0-9_+-]+(?=\s*\n)/i)?.[0]||'Code'}
+ <div class="snippet"><div class="bar">{language}<div class="grow"></div>
+ <button title="Copy code" on:click={()=>copy(copyText(code,language))}><Copy/></button><button class="try" disabled={blocked} on:click={()=>tryCode(code)}>Try in editor<ArrowRight/></button></div><pre>{code}</pre></div>
  {:else if block.trim()}
  <p>{#each block.trim().split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g) as word}{#if word.startsWith('`')&&word.endsWith('`')}<code>{word.slice(1,-1)}</code>{:else if word.startsWith('**')&&word.endsWith('**')}<strong>{word.slice(2,-2)}</strong>{:else}{word}{/if}{/each}</p>
  {/if}

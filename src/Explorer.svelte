@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte'
- import {ChevronRight,ChevronDown,File,FileCode2,RefreshCw,Pencil,Trash2,FolderPlus,FilePlus2} from 'lucide-svelte'
+ import {ChevronRight,ChevronDown,Folder,FolderOpen,File,FileCode2,RefreshCw,Pencil,Trash2,FolderPlus,FilePlus2} from 'lucide-svelte'
  import {guest,join,parent,pasteFolder,selectPaths,topLevel,type FileClip,type FileTarget} from './workspace'
  export let active:string
  export let clip:FileClip|null
@@ -12,6 +12,7 @@
  export let beforeChange:()=>Promise<boolean>
  export let disabled:boolean
  export let online:boolean
+ export let reconnect:(()=>void)|undefined
 
  type Entry={name:string,directory:boolean}
  let tree:Record<string,Entry[]>={},expanded=new Set(['']),selected=''
@@ -202,11 +203,22 @@
    return Array.from(root.parentElement!.querySelectorAll<HTMLButtonElement>('[data-entry]'))
  }
  function navigate(e:KeyboardEvent){
-   if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return
+   if(e.altKey||e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key))return
+   if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return
    e.preventDefault()
    const rows=entries()
    const index=rows.indexOf(e.currentTarget as HTMLButtonElement)
-   const next=rows[index+(e.key==='ArrowDown'?1:-1)]
+   const {path,directory}=rowItem(rows[index])
+   let next:HTMLButtonElement|undefined
+   if(e.key==='ArrowLeft'){
+     if(directory&&expanded.has(path)){toggle(path);return}
+     if(path)next=rows.find(row=>row.dataset.entry===parent(path))
+   }else if(e.key==='ArrowRight'){
+     if(!directory)return
+     if(!expanded.has(path)){toggle(path);return}
+     const child=rows[index+1]
+     if(child&&parent(child.dataset.entry!)===path)next=child
+   }else next=rows[index+(e.key==='ArrowDown'?1:-1)]
    if(next){
      if(e.shiftKey&&!anchor)anchor=rows[index].dataset.entry!
      choose(next.dataset.entry!,e.metaKey,e.shiftKey)
@@ -278,18 +290,28 @@
  <button type="button" disabled={working} on:click={()=>begin('')}>Cancel</button>
  </form>
 {/if}
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error&&online}
+ {#if reconnect&&/connection reset|connection refused|kex_exchange|broken pipe/i.test(error)}
+  <p role="alert" title={error}>Lost connection to Debian.<br/><button class="primary" on:click={reconnect}>Reconnect</button></p>
+ {:else}<p role="alert">{error}</p>{/if}
+{/if}
 {#snippet branch(folder:string,level:number)}
  {#each tree[folder]||[] as row (row.name)}
   {@const path=join(folder,row.name)}
+  <div class="node" style:--guide={11+level*16+'px'}>
   <div class="entry" data-folder={row.directory?path:undefined} class:target={path===dropFolder}
     class:cut={clip?.mode==='cut'&&clip.items.some(item=>item.path===path)} class:dragging class:origin={dragging&&drag?.item.items.some(item=>item.path===path)} class:current={path===active} class:selected={chosen.has(path)}>
-   <button class="pick" aria-pressed={chosen.has(path)} data-entry={path} data-directory={String(row.directory)} on:keydown={navigate} on:pointerdown={e=>startDrag(e,path,row.directory)} on:pointermove={movePointer}
+   <button class="pick" aria-expanded={row.directory?expanded.has(path):undefined} aria-pressed={chosen.has(path)} data-entry={path} data-directory={String(row.directory)} on:keydown={navigate} on:pointerdown={e=>startDrag(e,path,row.directory)} on:pointermove={movePointer}
      on:pointerup={drop} on:pointercancel={cancelDrag} on:lostpointercapture={cancelDrag}
-     on:contextmenu={e=>menuFor(e,path,row.directory)} style:padding-left={8+level*13+'px'} title={path} disabled={disabled||working||!!action} on:click={e=>pick(e,path,row.directory)}>
+     on:contextmenu={e=>menuFor(e,path,row.directory)} title={path} disabled={disabled||working||!!action} on:click={e=>pick(e,path,row.directory)}>
    {#if row.directory}
     {#if expanded.has(path)}<ChevronDown/>{:else}<ChevronRight/>{/if}
-   {:else if row.name.endsWith('.rs')}<FileCode2 color="#e99871"/>{:else}<File/>{/if}
+   {/if}
+   <i class:folder={row.directory} class:rust={row.name.endsWith('.rs')} class:manifest={row.name==='Cargo.toml'} aria-hidden="true">
+    {#if row.directory}
+     {#if expanded.has(path)}<FolderOpen/>{:else}<Folder/>{/if}
+    {:else if row.name.endsWith('.rs')||row.name.endsWith('.toml')}<FileCode2/>{:else}<File/>{/if}
+   </i>
    <span>{row.name}</span></button>
    <div class="ops">
     <button disabled={disabled||working||!!action} title={'Rename '+row.name} on:click={()=>begin('rename',path,true,row.directory)}><Pencil/></button>
@@ -297,6 +319,7 @@
    </div>
   </div>
   {#if row.directory&&expanded.has(path)}{@render branch(path,level+1)}{/if}
+  </div>
  {/each}
 {/snippet}
 {#if !online}<p>Waiting for Linux…</p>
@@ -311,7 +334,21 @@
  button{padding:4px;color:#c5c8cf;border-radius:4px;font-size:12px;gap:4px}
  button :global(svg){width:15px;height:15px}
  .root{width:100%;justify-content:flex-start;background:#ffffff06;border-radius:0;font-weight:650}
- .entry{display:flex;align-items:center;min-height:26px}
+ .node{position:relative;min-width:calc(var(--guide) + 108px)}
+ .node::before,.node::after{content:"";position:absolute;left:var(--guide);pointer-events:none;background:#50545d}
+ .node::before{top:0;bottom:0;width:1px}
+ .node:last-child::before{height:14px}
+ .node::after{top:13px;width:8px;height:1px}
+ .entry{display:flex;align-items:center;height:27px}
+ .pick{padding-left:calc(var(--guide) + 10px);height:100%}
+ .pick[data-directory=false]{padding-left:calc(var(--guide) + 26px)}
+ .pick > :global(svg){width:13px;height:13px;color:#aab0bc;margin-right:-3px}
+ .pick i{display:flex;color:#aab0bc}
+ .pick .folder{color:#e6b778}
+ .pick .rust{color:#ff986b}
+ .pick .manifest{color:#89c6bd}
+ .pick[aria-expanded=true]{color:#eeeef1}
+ .tools{position:sticky;top:0;background:#1a1b1e;z-index:2}
  .entry:hover{background:#ffffff08}
  .entry.selected{background:#485164;color:white}
  .entry.selected .pick{color:white}

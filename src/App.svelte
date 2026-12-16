@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {copyText} from './copy.js'
  import {onMount,tick} from 'svelte'
  import {invoke,Channel} from '@tauri-apps/api/core'
  import {getCurrentWindow} from '@tauri-apps/api/window'
@@ -445,7 +446,8 @@
    const button=t.closest('button')
    if(button?.dataset.example!=null)await openProject(page.examples[Number(button.dataset.example)])
    if(button?.dataset.copy){
-     const code=button.closest('.sample')!.querySelector('pre')!.textContent||''
+     const sample=button.closest('.sample')!
+     const code=copyText(sample.querySelector('pre')!.textContent||'',sample.querySelector('.filename')?.textContent||'')
      try{await navigator.clipboard.writeText(code);notify('Copied')}catch{notify('Select the text and press ⌘C to copy.')}
    }
    const link=t.closest('a')?.getAttribute('href')
@@ -786,7 +788,7 @@
  <div class="workbench">
  {#if explorerOpen}
  <aside class="sidebar" aria-label="Explorer">
- <Explorer bind:this={explorer} {clip} {transfer} {fileMenu} {askDelete} active={activePath} open={selectFile} {changed} beforeChange={()=>persist()} disabled={busy||switching||deleting} online={vmState==='live'||vmState==='closed'}/>
+ <Explorer bind:this={explorer} reconnect={vmState==='closed'?()=>shell(false):undefined} {clip} {transfer} {fileMenu} {askDelete} active={activePath} open={selectFile} {changed} beforeChange={()=>persist()} disabled={busy||switching||deleting} online={vmState==='live'||vmState==='closed'}/>
  </aside>
  {/if}
  <div class="codearea">
